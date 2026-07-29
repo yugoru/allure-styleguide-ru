@@ -1,0 +1,109 @@
+[
+  {
+    "uuid": "11111111-1111-1111-1111-111111111111",
+    "historyId": "bad-1",
+    "fullName": "tests.documents.test_drafts#test_send_draft_document_post",
+    "name": "PROJ-1432: Тест проверяет корректность работы Функционала Отправки Данного Документа → Успешное Завершение Операции В Рамках Сессии Пользователя Посредством Апи.",
+    "description": "PROJ-1432: Тест проверяет корректность работы Функционала Отправки Данного Документа → Успешное Завершение Операции В Рамках Сессии Пользователя Посредством Апи.\n### Описание теста\n**Цель:** проверка\nПодробности в `README`\n| поле | значение |\n<b>Важно:</b> смотри https://jira.example.com/browse/PROJ-1432",
+    "descriptionHtml": "<p>Данный тест является проверкой функционала</p>",
+    "status": "failed",
+    "stage": "finished",
+    "start": 1735689600000,
+    "stop": 1735689605000,
+    "labels": [
+      { "name": "epic", "value": "Документооборот" },
+      { "name": "feature", "value": "ru.example.tests.documents.DocumentDraftServiceTest" },
+      { "name": "story", "value": "sendDraftWithoutWorkflow" },
+      { "name": "severity", "value": "Critical!" },
+      { "name": "tag", "value": "Regression" },
+      { "name": "tag", "value": "API-tests" }
+    ],
+    "attachments": [
+      { "name": "screenshot1", "source": "a1-attachment.png", "type": "image/png" },
+      { "name": "response", "source": "a2-attachment.json", "type": "application/json" }
+    ],
+    "steps": [
+      {
+        "name": "1. Успешно Осуществить нажатие на //div[@id='submit-btn']",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Проверяем ответ — данные являются корректными",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Проверить ответ",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Засабмитить форму и заапрувить документ",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Отправить POST /documents/drafts 🚀",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Отправка драфта ЕТРН",
+        "status": "failed",
+        "steps": [
+          {
+            "name": "Сформировать тело запроса",
+            "status": "passed",
+            "steps": [
+              {
+                "name": "Прочитать шаблон Т1 из фикстуры",
+                "status": "passed",
+                "steps": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "uuid": "22222222-2222-2222-2222-222222222222",
+    "historyId": "bad-2",
+    "fullName": "tests.documents.test_drafts#test_send_draft_document_post",
+    "name": "test_send_draft_document_post",
+    "description": "",
+    "status": "passed",
+    "stage": "finished",
+    "labels": [
+      { "name": "owner", "value": "ivanov" }
+    ],
+    "steps": []
+  },
+  {
+    "uuid": "33333333-3333-3333-3333-333333333333",
+    "historyId": "bad-3",
+    "fullName": "tests.documents.test_drafts#test_send_draft_document_post_copy",
+    "name": "test_send_draft_document_post",
+    "description": "",
+    "status": "passed",
+    "stage": "finished",
+    "labels": [
+      { "name": "owner", "value": "ivanov" }
+    ],
+    "steps": []
+  },
+  {
+    "uuid": "44444444-4444-4444-4444-444444444444",
+    "historyId": "bad-4",
+    "fullName": "tests.documents.test_drafts#test_no_title_at_all",
+    "name": "",
+    "description": "",
+    "status": "passed",
+    "stage": "finished",
+    "labels": [
+      { "name": "owner", "value": "ivanov" }
+    ],
+    "steps": []
+  }
+]

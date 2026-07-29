@@ -1,0 +1,113 @@
+[
+  {
+    "uuid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "historyId": "good-1",
+    "fullName": "tests.documents.test_drafts#test_send_draft_without_workflow",
+    "name": "Отправка драфта ЕТРН: абонент вне документооборота - ошибка 422",
+    "description": "Что проверяем:\n- драфт ЕТРН уходит получателю, с которым нет активного документооборота\n\nПредусловия:\n- у отправителя есть подписанный сертификат\n- получатель зарегистрирован, но документооборот с ним не заключён\n\nОжидаемый результат:\n- ответ 422, код ошибки no_workflow\n- драфт остаётся в статусе \"draft\"\n\nНе проверяем:\n- повторную отправку после заключения документооборота",
+    "status": "passed",
+    "stage": "finished",
+    "start": 1735689600000,
+    "stop": 1735689603000,
+    "labels": [
+      { "name": "epic", "value": "Документооборот" },
+      { "name": "feature", "value": "Отправка драфтов" },
+      { "name": "story", "value": "Отправка абоненту вне документооборота" },
+      { "name": "severity", "value": "critical" },
+      { "name": "tag", "value": "regress" },
+      { "name": "tag", "value": "api" },
+      { "name": "owner", "value": "ivanov" }
+    ],
+    "links": [
+      { "name": "PROJ-1432", "url": "https://jira.example.com/browse/PROJ-1432", "type": "issue" }
+    ],
+    "attachments": [
+      { "name": "Ответ сервера", "source": "b1-attachment.json", "type": "application/json" }
+    ],
+    "steps": [
+      {
+        "name": "Сформировать тело запроса драфта ЕТРН по шаблону Т1",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Отправить драфт получателю вне документооборота",
+        "status": "passed",
+        "steps": [
+          {
+            "name": "Подготовить получателя без активного документооборота",
+            "status": "passed",
+            "steps": []
+          },
+          {
+            "name": "Отправить POST /documents/drafts",
+            "status": "passed",
+            "steps": [],
+            "attachments": [
+              { "name": "Тело запроса", "source": "b2-attachment.json", "type": "application/json" }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Проверить, что статус ответа 422",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Проверить, что в теле ответа код ошибки no_workflow",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Проверить, что драфт остался в статусе draft",
+        "status": "passed",
+        "steps": []
+      }
+    ]
+  },
+  {
+    "uuid": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    "historyId": "good-2",
+    "fullName": "tests.clients.test_validation#test_inn_validation",
+    "name": "Валидация ИНН: 12345 - отклонён, меньше 10 знаков",
+    "description": "Что проверяем:\n- сервис не принимает ИНН короче 10 знаков\n\nОжидаемый результат:\n- ответ 422, код ошибки invalid_inn\n- клиент не создан",
+    "status": "passed",
+    "stage": "finished",
+    "start": 1735689610000,
+    "stop": 1735689611000,
+    "labels": [
+      { "name": "epic", "value": "Личный кабинет" },
+      { "name": "feature", "value": "Регистрация клиентов" },
+      { "name": "story", "value": "Валидация реквизитов" },
+      { "name": "severity", "value": "normal" },
+      { "name": "tag", "value": "regress" },
+      { "name": "tag", "value": "api" },
+      { "name": "owner", "value": "petrova" }
+    ],
+    "parameters": [
+      { "name": "ИНН", "value": "12345" },
+      { "name": "Ожидаемый код", "value": "422" }
+    ],
+    "attachments": [
+      { "name": "Ответ сервера", "source": "b3-attachment.json", "type": "application/json" }
+    ],
+    "steps": [
+      {
+        "name": "Отправить POST /clients с ИНН 12345",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Проверить, что статус ответа 422",
+        "status": "passed",
+        "steps": []
+      },
+      {
+        "name": "Проверить, что в теле ответа код ошибки invalid_inn",
+        "status": "passed",
+        "steps": []
+      }
+    ]
+  }
+]
