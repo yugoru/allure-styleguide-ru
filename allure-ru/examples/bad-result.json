@@ -105,5 +105,54 @@
       { "name": "owner", "value": "ivanov" }
     ],
     "steps": []
+  },
+  {
+    "uuid": "55555555-5555-5555-5555-555555555555",
+    "historyId": "bad-5",
+    "fullName": "tests.documents.test_bulk#test_bulk_send",
+    "name": "Массовая отправка титулов - всё ок",
+    "description": "",
+    "status": "skipped",
+    "stage": "finished",
+    "statusDetails": {
+      "message": "Skipped: не реализовано"
+    },
+    "labels": [
+      { "name": "owner", "value": "ivanov" }
+    ],
+    "steps": [
+      {
+        "name": "Послать пакет титулов",
+        "status": "skipped",
+        "steps": []
+      },
+      {
+        "name": "Передать реестр в обработку",
+        "status": "skipped",
+        "steps": []
+      }
+    ]
+  },
+  {
+    "uuid": "66666666-6666-6666-6666-666666666666",
+    "historyId": "bad-6",
+    "fullName": "tests.clients.test_validation#test_inn[a3f9c1e2-7b44-4c8e-9f21-6d0e5b8a1c33]",
+    "name": "Валидация ИНН [a3f9c1e2-7b44-4c8e-9f21-6d0e5b8a1c33]",
+    "description": "",
+    "status": "skipped",
+    "stage": "finished",
+    "statusDetails": {
+      "message": "Skipped: тест переписывается под новый клиент API"
+    },
+    "labels": [
+      { "name": "owner", "value": "ivanov" }
+    ],
+    "steps": [
+      {
+        "name": "Кликнуть по кнопке отправки",
+        "status": "skipped",
+        "steps": []
+      }
+    ]
   }
 ]

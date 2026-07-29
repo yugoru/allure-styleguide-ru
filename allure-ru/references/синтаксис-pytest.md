@@ -260,6 +260,45 @@ def test_send_template(api, template):
     ...
 ```
 
+### Канон ids
+
+`ids` становятся именем итерации в дереве, значит это заголовки. Короткие,
+человеческие, из глоссария, уникальные, без сырых значений. Полный канон в
+`заголовки.md`, здесь синтаксис.
+
+Список, позиционно соответствующий набору:
+
+```python
+@pytest.mark.parametrize(
+    "inn,expected",
+    [("1234567890", 200), ("12345", 422), ("abcdefghij", 422)],
+    ids=["инн-валидный", "инн-5-знаков", "инн-буквы"],
+)
+```
+
+Функция, когда наборов много и руками список не поддержать:
+
+```python
+@pytest.mark.parametrize("payload", PAYLOADS, ids=lambda p: p.case_name)
+```
+
+`pytest.param` с `id`, когда набору нужны ещё и марки:
+
+```python
+@pytest.mark.parametrize(
+    "template",
+    [
+        pytest.param("Т1", id="шаблон-Т1"),
+        pytest.param("Т6", id="шаблон-Т6"),
+        pytest.param("Т9", id="шаблон-Т9", marks=pytest.mark.skip(
+            reason="Шаблон Т9 не выкачен на стенд, PROJ-1501")),
+    ],
+)
+```
+
+Без `ids` pytest соберёт имя сам из значений: для строк и чисел это читаемо, для
+объектов получится `payload0`, `payload1`. Второе и есть повод задать ids.
+
 Чего делать нельзя: хардкодить в заголовке значения одного набора. Для остальных
 итераций это прямая ложь.
 
@@ -269,6 +308,61 @@ def test_send_template(api, template):
 @pytest.mark.parametrize("inn", ["1234567890", "12345", "abc"])
 def test_inn_validation(api, inn):
     ...
+```
+
+## Пропуски: skip, skipif, xfail
+
+Причина попадает в отчёт как есть, поэтому пишется по канону из `пропуски.md`:
+что именно не готово плюс тикет, а для условных пропусков явное условие.
+
+```python
+# Дефектный пропуск: есть тикет
+@pytest.mark.skip(reason="Массовая отправка титулов не реализована на бэкенде, PROJ-1501")
+def test_bulk_send(api):
+    ...
+
+
+# Условный пропуск: тикет не нужен, нужно условие
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Не поддерживается на Windows: клиент подписи собирается только под Linux",
+)
+def test_sign_document(api):
+    ...
+
+
+# Ожидаемое падение: описываем наблюдаемый симптом
+@pytest.mark.xfail(reason="Возвращает 500 вместо 422 на пустом получателе, PROJ-1655")
+def test_send_without_recipient(api):
+    ...
+
+
+# Строгий xfail: скажи об этом, иначе внезапный успех выглядит как регресс
+@pytest.mark.xfail(
+    strict=True,
+    reason="Строгий xfail. Возвращает 500 вместо 422, PROJ-1655. Позеленел, значит починили: снять марку",
+)
+def test_send_without_recipient_strict(api):
+    ...
+```
+
+Пропуск в рантайме, когда условие известно только внутри теста:
+
+```python
+def test_roaming_delivery(api, stand):
+    if not stand.roaming_enabled:
+        pytest.skip("Только для стенда с включённым роумингом")
+    ...
+```
+
+`reason` без ключевого слова тоже работает, но пиши его явно: позиционный
+аргумент у `skipif` это условие, и перепутать легко.
+
+```python
+Плохо:  @pytest.mark.skip("не реализовано")
+Плохо:  @pytest.mark.skip(reason="TODO")
+Плохо:  @pytest.mark.xfail(reason="известный баг")
+Хорошо: @pytest.mark.skip(reason="Отзыв подписанного документа возвращает 500, PROJ-1620")
 ```
 
 ## Пары «плохо / хорошо»

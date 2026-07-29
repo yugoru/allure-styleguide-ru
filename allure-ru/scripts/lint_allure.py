@@ -27,6 +27,7 @@ import argparse
 import json
 import re
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -83,6 +84,8 @@ RULES: dict[str, Rule] = {
              "Перевести описание в plain text по шаблону"),
         Rule("B12", "B", "Описание дублирует заголовок",
              "Убрать повтор, описание отвечает «зачем и что в итоге»"),
+        Rule("B13", "B", "Размытая причина пропуска",
+             "Назвать, что именно не готово: «Массовая отправка не реализована на бэкенде»"),
         Rule("C1", "C", "Заголовок длиннее 120 знаков",
              "Сократить условие, результат сохранить"),
         Rule("C2", "C", "Дубль заголовка в прогоне",
@@ -109,6 +112,16 @@ RULES: dict[str, Rule] = {
              "Проставить владельца теста"),
         Rule("C13", "C", "Точка в конце заголовка",
              "Убрать"),
+        Rule("C14", "C", "Причина пропуска без ссылки на тикет",
+             "Добавить ключ тикета: условные пропуски вместо тикета называют условие"),
+        Rule("C15", "C", "Имя итерации не по канону",
+             "Короткое человеческое имя из глоссария вместо сырого значения"),
+        Rule("C16", "C", "Повтор имени итерации",
+             "Развести имена: иначе фреймворк добавит числовые суффиксы"),
+        Rule("C17", "C", "Разнобой терминов в прогоне",
+             "Выбрать один вариант и записать выбор в дневник правок"),
+        Rule("C18", "C", "Исход в заголовке не по словарю",
+             "Назвать наблюдаемый исход: «ошибка 401», «отклонён», «статус completed»"),
     ]
 }
 
@@ -223,6 +236,108 @@ GENERIC_ATTACH_RE = re.compile(
     re.I,
 )
 
+# --- Причины пропуска -----------------------------------------------------
+# Размытая причина не называет, чего именно не хватает, и потому не даёт
+# зацепки для чистки пропусков. Тот же класс, что и «проверка корректности».
+VAGUE_REASON_RE = re.compile(
+    r"^\W*(?:"
+    r"не\s+реализован\w*|не\s+готов\w*|не\s+работает|не\s+доделан\w*"
+    r"|в\s+разработке|в\s+работе|в\s+процессе"
+    r"|ещ[её]\s+не\s+\w+|пока\s+не\s+\w+|временно(?:\s+отключ\w*)?"
+    r"|сломан\w*|пада(?:ет|ют)|чинит\w*|нужно\s+починить|надо\s+починить"
+    r"|извест(?:ный|ная)\s+баг\w*|баг|бага"
+    r"|todo|fixme|wip|skip\w*|xfail|fix\s+later"
+    r"|не\s+актуал\w*|неактуал\w*|устарел\w*"
+    r"|разобрат\w*|надо\s+посмотреть|потом|позже"
+    r"|тест\s+не\s+работает|не\s+проходит"
+    r")\W*$",
+    re.I,
+)
+# Условный пропуск: тест неприменим в этой среде. Чинить нечего, тикет не нужен,
+# но условие обязано быть названо явно.
+CONDITIONAL_SKIP_RE = re.compile(
+    r"\bне\s+поддерживается\b|\bтолько\s+(?:для|на|под)\b|\bтребует\b"
+    r"|\bнедоступн\w*\s+(?:на|в)\b|\bзапускается\s+только\b"
+    r"|\bwindows\b|\blinux\b|\bmacos\b|\bmac\s+os\b",
+    re.I,
+)
+# Автосообщения фреймворка: их писал не человек, править нечего.
+AUTO_REASON_RE = re.compile(
+    r"got\s+empty\s+parameter\s+set"
+    r"|condition:\s"
+    r"|^\s*$"
+    r"|previous\s+test\s+failed"
+    r"|failed:\s+DID\s+NOT\s+RAISE",
+    re.I,
+)
+URL_RE = re.compile(r"https?://\S+")
+
+# --- Имена итераций (ids) -------------------------------------------------
+ID_MAX_LEN = 40
+RAW_ID_CHECKS: list[tuple[str, re.Pattern[str]]] = [
+    ("UUID", re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)),
+    ("фрагмент JSON", re.compile(r"[{}]|\"\s*:\s*\"")),
+    ("длинная цифровая строка", re.compile(r"\d{11,}")),
+    ("экранированный юникод", re.compile(r"\\u[0-9a-f]{4}|\\x[0-9a-f]{2}", re.I)),
+    ("обрезок", re.compile(r"\.\.\.|…")),
+    ("адрес объекта", re.compile(r"object\s+at\s+0x|<[a-zA-Z_.]+\s+object", re.I)),
+    ("служебное имя", re.compile(r"^(?:case|test|param|payload|data|item|arg|value|set)[\s_-]*\d*$", re.I)),
+    ("автоимя фреймворка", re.compile(r"^[a-z_]+\d+$", re.I)),
+]
+
+# --- Словарь исходов ------------------------------------------------------
+# Оценка вместо наблюдаемого исхода. Регекс якорится на весь блок результата,
+# поэтому «ошибка 401» и «отклонён, недопустимые символы» не ловятся.
+VAGUE_OUTCOME_RE = re.compile(
+    r"^(?:"
+    r"работает|не\s+работает|вс[её]\s+ок|ок|окей|успех|успешно|неуспешно"
+    r"|корректно|некорректно|вс[её]\s+хорошо|нормально|норм"
+    r"|как\s+ожидается|как\s+надо|как\s+положено"
+    r"|ошибка|ошибки|есть\s+ошибка|без\s+ошибок"
+    r"|проверка\s+пройдена|тест\s+пройден|провалено|упало"
+    r")\.?$",
+    re.I,
+)
+# Неповеденческие тесты: у них нет исхода по определению, словарь к ним не применяется.
+NON_BEHAVIORAL_RE = re.compile(
+    r"^(?:подготовка|генерация|прогрев|миграция|сидинг|наполнение|очистка|сброс)\b",
+    re.I,
+)
+
+# --- Единство терминов ----------------------------------------------------
+# Группы, встречающиеся почти в каждом проекте. Доменные синонимы сюда не
+# попадают принципиально: их знает только команда, их ищет агент.
+# Вариант это КОРЕНЬ, а не словоформа: «отправить» и «отправка» одно слово в
+# разных частях речи, а не синонимы, и в одну группу попадают одним вариантом.
+# Латиница сюда не входит принципиально: «draft» в отчёте это чаще значение поля
+# статуса, а не термин, и путать данные с терминологией линтер не должен.
+SYNONYM_GROUPS: list[tuple[str, tuple[tuple[str, str], ...]]] = [
+    ("черновик документа", (("драфт", "драфт"), ("черновик", "черновик"))),
+    ("отправка", (("отправить", "отправ"), ("послать", "посла"),
+                  ("передать", "переда"), ("выслать", "высла|высыла"))),
+    ("удаление", (("удалить", "удали|удале|удаля"), ("убрать", "убрат|убира"),
+                  ("стереть", "стере|стира"))),
+    ("создание", (("создать", "созда"), ("сформировать", "сформир|формирован"),
+                  ("сгенерировать", "сгенерир|генерац"), ("завести", "завест|завед"))),
+    ("проверка", (("проверить", "провер"), ("убедиться", "убедит|убежда"),
+                  ("удостовериться", "удостовер"))),
+    ("нажатие", (("нажать", "нажа|нажм"), ("кликнуть", "клик"),
+                 ("щёлкнуть", "щёлк|щелк"), ("тапнуть", "тапн"))),
+    ("изменение", (("изменить", "измен"), ("поменять", "помен"),
+                   ("отредактировать", "редактир"), ("правка", "правк"))),
+    ("получение", (("получить", "получить|получен|получи"), ("вытащить", "вытащ"),
+                   ("забрать", "забрат|забира"))),
+    ("список", (("список", "список|списк"), ("перечень", "перечен|перечн"))),
+    ("пользователь", (("пользователь", "пользовател"), ("юзер", "юзер"))),
+    ("вход в систему", (("авторизация", "авторизац|авторизов"),
+                        ("аутентификация", "аутентифик"))),
+]
+SYNONYM_MATCHERS = [
+    (name, tuple((label, re.compile(r"^(?:" + pat + r")")) for label, pat in variants))
+    for name, variants in SYNONYM_GROUPS
+]
+TOKEN_RE = re.compile(r"[А-Яа-яЁёA-Za-z][А-Яа-яЁёA-Za-z-]+")
+
 SEVERITY_VALUES = {"blocker", "critical", "normal", "minor", "trivial"}
 TAG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 CODE_LABEL_RE = re.compile(
@@ -269,6 +384,9 @@ class Report:
     tests: int = 0
     findings: list[Finding] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    # Корпус для анализа единства терминов (правило C17 и режим --terms).
+    corpus_titles: list[str] = field(default_factory=list)
+    corpus_steps: list[str] = field(default_factory=list)
 
     def add(self, code: str, test: str, zone: str, quote: str, detail: str = "") -> None:
         self.findings.append(Finding(code, test, zone, _shorten(quote), detail))
@@ -379,6 +497,21 @@ def check_title(rep: Report, test: str, title: str) -> None:
     if title.rstrip().endswith("."):
         rep.add("C13", test, zone, title)
 
+    check_outcome(rep, test, title)
+    rep.corpus_titles.append(title)
+
+
+def check_outcome(rep: Report, test: str, title: str) -> None:
+    """Блок результата после « - » сверяется со словарём исходов."""
+    if NON_BEHAVIORAL_RE.match(title.strip()):
+        return  # у неповеденческих тестов исхода нет по определению
+    parts = re.split(r"\s+-\s+", title.strip())
+    if len(parts) < 2:
+        return
+    outcome = parts[-1].strip()
+    if VAGUE_OUTCOME_RE.match(outcome):
+        rep.add("C18", test, "заголовок", title, f"исход: {outcome!r}")
+
 
 # --------------------------------------------------------------------------
 # Шаги
@@ -416,6 +549,66 @@ def check_step(rep: Report, test: str, name: str, depth: int) -> None:
 
     if depth > 2:
         rep.add("C8", test, zone, stripped, f"уровень вложенности {depth}")
+
+    rep.corpus_steps.append(stripped)
+
+
+def check_skip_reason(rep: Report, test: str, reason: str) -> None:
+    """Причина skip и xfail: та же зона именования, что и заголовок."""
+    zone = "причина пропуска"
+    text = (reason or "").strip()
+
+    # Сообщения фреймворка писал не человек, править нечего.
+    if AUTO_REASON_RE.search(text):
+        return
+
+    if not text:
+        rep.add("B13", test, zone, "<пусто>", "пропуск без причины")
+        return
+
+    # Allure и pytest часто кладут префикс: «Skipped: ...», «xfail: ...».
+    body = re.sub(r"^\s*(?:skipped|skip|xfail|expected\s+failure)\s*[:.]\s*", "",
+                  text, flags=re.I).strip()
+    if not body:
+        rep.add("B13", test, zone, text, "пропуск без причины")
+        return
+
+    check_common(rep, test, zone, body)
+
+    if VAGUE_REASON_RE.match(body) or len(body) < 12:
+        rep.add("B13", test, zone, body,
+                "не названо, чего именно не хватает")
+        return
+
+    conditional = bool(CONDITIONAL_SKIP_RE.search(body))
+    has_ref = bool(TICKET_RE.search(body) or URL_RE.search(body))
+    if not conditional and not has_ref:
+        rep.add("C14", test, zone, body, "нет ключа тикета и не похоже на условный пропуск")
+
+
+def check_ids(rep: Report, test: str, ids: list[str], where: str = "имя итерации") -> None:
+    """Имена итераций параметризации: это заголовки, а не служебные ключи."""
+    seen: dict[str, int] = {}
+    for raw in ids:
+        value = (raw or "").strip()
+        if not value:
+            continue
+        seen[value] = seen.get(value, 0) + 1
+
+        check_common(rep, test, where, value)
+
+        if len(value) > ID_MAX_LEN:
+            rep.add("C15", test, where, value, f"{len(value)} знаков, потолок {ID_MAX_LEN}")
+            continue
+
+        for label, pattern in RAW_ID_CHECKS:
+            if pattern.search(value):
+                rep.add("C15", test, where, value, label)
+                break
+
+    for value, count in seen.items():
+        if count > 1:
+            rep.add("C16", test, where, value, f"повторов: {count}")
 
 
 def check_attachment(rep: Report, test: str, name: str) -> None:
@@ -471,6 +664,66 @@ def check_description(rep: Report, test: str, description: str,
 # --------------------------------------------------------------------------
 
 
+# --------------------------------------------------------------------------
+# Единство терминов: частотные словари и поиск синонимов
+# --------------------------------------------------------------------------
+
+
+def collect_terms(rep: Report) -> tuple[Counter, Counter, Counter]:
+    """Действия (первое слово шага), объекты (до двоеточия) и все токены корпуса."""
+    actions: Counter = Counter()
+    objects: Counter = Counter()
+    tokens: Counter = Counter()
+
+    for step in rep.corpus_steps:
+        head = TOKEN_RE.search(step)
+        if head:
+            actions[head.group().lower()] += 1
+        for m in TOKEN_RE.finditer(step):
+            tokens[m.group().lower()] += 1
+
+    for title in rep.corpus_titles:
+        obj = title.split(":", 1)[0].strip() if ":" in title else title.strip()
+        if obj:
+            objects[obj.lower()] += 1
+        for m in TOKEN_RE.finditer(title):
+            tokens[m.group().lower()] += 1
+
+    return actions, objects, tokens
+
+
+def find_synonym_clashes(tokens: Counter) -> list[tuple[str, list[tuple[str, int]]]]:
+    """Группы, в которых в одном прогоне встретилось больше одного варианта."""
+    clashes = []
+    for group_name, variants in SYNONYM_MATCHERS:
+        present = []
+        for label, pattern in variants:
+            count = sum(n for tok, n in tokens.items() if pattern.match(tok))
+            if count:
+                present.append((label, count))
+        if len(present) > 1:
+            clashes.append((group_name, present))
+    return clashes
+
+
+def check_terms(rep: Report) -> None:
+    """Находкой становится систематический разнобой, а не случайное совпадение.
+
+    Два разных корня, встретившихся по одному разу, почти всегда обозначают
+    разные вещи: «Создание клиента» и «Сформировать тело запроса» это не
+    синонимы. Поэтому порог: либо три варианта и больше, либо два, но каждый
+    повторяется. Полный список кандидатов, включая единичные, показывает --terms.
+    """
+    _, _, tokens = collect_terms(rep)
+    for group_name, present in find_synonym_clashes(tokens):
+        systematic = len(present) >= 3 or all(n >= 2 for _, n in present)
+        if not systematic:
+            continue
+        variants = ", ".join(f"{v} ({n})" for v, n in present)
+        rep.add("C17", f"<весь прогон: {group_name}>", "термины", variants,
+                "одну сущность называют по-разному")
+
+
 def check_labels(rep: Report, test: str, labels: list[dict]) -> None:
     zone = "лейблы"
     seen_owner = False
@@ -506,6 +759,15 @@ def check_labels(rep: Report, test: str, labels: list[dict]) -> None:
 # --------------------------------------------------------------------------
 # Режим 1: разбор allure-results
 # --------------------------------------------------------------------------
+
+
+ITERATION_ID_RE = re.compile(r"\[([^\]]+)\]\s*$")
+
+
+def _iteration_id(text: str) -> str:
+    """Имя итерации из хвоста вида «test_inn[инн-5-знаков]»."""
+    m = ITERATION_ID_RE.search(text or "")
+    return m.group(1).strip() if m else ""
 
 
 def _iter_steps(steps, depth: int = 1):
@@ -552,6 +814,15 @@ def lint_results(path: Path, rep: Report) -> None:
             )
             check_labels(rep, test_id, result.get("labels") or [])
 
+            if str(result.get("status") or "").lower() == "skipped":
+                details = result.get("statusDetails") or {}
+                message = details.get("message") if isinstance(details, dict) else ""
+                check_skip_reason(rep, test_id, str(message or ""))
+
+            iteration_id = _iteration_id(title) or _iteration_id(str(result.get("fullName") or ""))
+            if iteration_id:
+                check_ids(rep, test_id, [iteration_id])
+
             for attach in result.get("attachments") or []:
                 if isinstance(attach, dict):
                     check_attachment(rep, test_id, str(attach.get("name") or ""))
@@ -569,6 +840,8 @@ def lint_results(path: Path, rep: Report) -> None:
         if len(owners) > 1:
             rep.add("C2", title, "заголовок", title, f"повторов: {len(owners)}")
 
+    check_terms(rep)
+
 
 # --------------------------------------------------------------------------
 # Режим 2: греп по исходникам pytest
@@ -584,6 +857,12 @@ SRC_CALL_RE = re.compile(
     r"|allure\.step"
     r"|allure\.attach\.file"
     r"|allure\.attach"
+    r"|@pytest\.mark\.skipif"
+    r"|@pytest\.mark\.skip"
+    r"|@pytest\.mark\.xfail"
+    r"|pytest\.skip"
+    r"|pytest\.xfail"
+    r"|@pytest\.mark\.parametrize"
     r")\s*\("
 )
 STRING_RE = re.compile(
@@ -602,6 +881,17 @@ DOCSTRING_RE = re.compile(
     re.M | re.S,
 )
 NAME_KWARG_RE = re.compile(r"\bname\s*=\s*")
+REASON_KWARG_RE = re.compile(r"\breason\s*=\s*")
+IDS_KWARG_RE = re.compile(r"\bids\s*=\s*\[")
+PARAM_ID_RE = re.compile(r"\bid\s*=\s*")
+
+SKIP_KINDS = {
+    "@pytest.mark.skipif",
+    "@pytest.mark.skip",
+    "@pytest.mark.xfail",
+    "pytest.skip",
+    "pytest.xfail",
+}
 
 ZONE_BY_KIND = {
     "@allure.title": "заголовок",
@@ -668,12 +958,53 @@ def _joined_strings(chunk: str) -> str:
     return "".join(_unquote(m.group(0)) for m in STRING_RE.finditer(chunk))
 
 
-def _attach_name(chunk: str) -> str:
-    m = NAME_KWARG_RE.search(chunk)
+def _kwarg_string(chunk: str, kwarg_re: re.Pattern[str]) -> str:
+    m = kwarg_re.search(chunk)
     if not m:
         return ""
     lit = STRING_RE.match(chunk, m.end())
     return _unquote(lit.group(0)) if lit else ""
+
+
+def _attach_name(chunk: str) -> str:
+    return _kwarg_string(chunk, NAME_KWARG_RE)
+
+
+def _skip_reason(chunk: str, kind: str) -> str:
+    """Причина пропуска: kwarg reason, а для skip и xfail ещё и первый литерал."""
+    reason = _kwarg_string(chunk, REASON_KWARG_RE)
+    if reason:
+        return reason
+    if kind == "@pytest.mark.skipif":
+        return ""  # первый позиционный аргумент это условие, а не причина
+    lit = STRING_RE.search(chunk)
+    return _unquote(lit.group(0)) if lit else ""
+
+
+def _parametrize_ids(chunk: str) -> list[str]:
+    """Имена итераций: список ids=[...] плюс id= внутри pytest.param."""
+    ids: list[str] = []
+
+    m = IDS_KWARG_RE.search(chunk)
+    if m:
+        depth = 0
+        i = m.end() - 1
+        while i < len(chunk):
+            if chunk[i] == "[":
+                depth += 1
+            elif chunk[i] == "]":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        ids += [_unquote(s.group(0)) for s in STRING_RE.finditer(chunk[m.end():i])]
+
+    for pm in PARAM_ID_RE.finditer(chunk):
+        lit = STRING_RE.match(chunk, pm.end())
+        if lit:
+            ids.append(_unquote(lit.group(0)))
+
+    return ids
 
 
 def lint_sources(path: Path, rep: Report) -> None:
@@ -718,6 +1049,16 @@ def lint_sources(path: Path, rep: Report) -> None:
             chunk, _ = _balanced_chunk(text, m.end() - 1)
             test_id = decorator_owner(m.start()) if kind.startswith("@") else owner(m.start())
 
+            if kind in SKIP_KINDS:
+                check_skip_reason(rep, test_id, _skip_reason(chunk, kind))
+                continue
+
+            if kind == "@pytest.mark.parametrize":
+                found = _parametrize_ids(chunk)
+                if found:
+                    check_ids(rep, test_id, found)
+                continue
+
             if zone == "вложение":
                 name = _attach_name(chunk)
                 if name:
@@ -743,6 +1084,8 @@ def lint_sources(path: Path, rep: Report) -> None:
     for title, owners in titles.items():
         if len(owners) > 1:
             rep.add("C2", title, "заголовок", title, f"повторов: {len(owners)}")
+
+    check_terms(rep)
 
 
 # --------------------------------------------------------------------------
@@ -798,6 +1141,50 @@ def print_report(rep: Report) -> None:
           "C - единообразие и таксономия.")
 
 
+def print_terms(rep: Report) -> None:
+    """Черновой частотный словарь для проверки единства терминов."""
+    actions, objects, tokens = collect_terms(rep)
+
+    print(f"=== allure-ru terms: {rep.source} ===")
+    print()
+    print(f"Заголовков: {len(rep.corpus_titles)}, шагов: {len(rep.corpus_steps)}.")
+    print()
+
+    print("ДЕЙСТВИЯ (первое слово шага):")
+    if actions:
+        for word, count in actions.most_common(25):
+            print(f"  {count:>4}  {word}")
+        if len(actions) > 25:
+            print(f"        и ещё {len(actions) - 25}")
+    else:
+        print("  шагов не найдено")
+    print()
+
+    print("ОБЪЕКТЫ (до двоеточия в заголовке):")
+    if objects:
+        for word, count in objects.most_common(25):
+            print(f"  {count:>4}  {word}")
+        if len(objects) > 25:
+            print(f"        и ещё {len(objects) - 25}")
+    else:
+        print("  заголовков не найдено")
+    print()
+
+    clashes = find_synonym_clashes(tokens)
+    print("ГРУППЫ СИНОНИМОВ (одну сущность называют по-разному):")
+    if clashes:
+        for group_name, present in clashes:
+            variants = ", ".join(f"{v} ({n})" for v, n in present)
+            print(f"  [{group_name}] {variants}")
+        print()
+        print("  Выбери один вариант на группу и запиши выбор в дневник правок.")
+    else:
+        print("  по встроенному списку чисто")
+    print()
+    print("Встроенный список общий, доменные синонимы им не покрываются: "
+          "пройди словари выше глазами.")
+
+
 def print_rules() -> None:
     print("Правила линтера allure-ru")
     print()
@@ -821,6 +1208,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="машинный вывод")
     parser.add_argument("--rules", action="store_true",
                         help="напечатать таблицу правил и выйти")
+    parser.add_argument("--terms", action="store_true",
+                        help="частотный словарь действий и объектов плюс группы синонимов")
     args = parser.parse_args(argv)
 
     if args.rules:
@@ -856,6 +1245,26 @@ def main(argv: list[str] | None = None) -> int:
             for err in rep.errors:
                 print(f"[ошибка] {err}", file=sys.stderr)
         return 2
+
+    if args.terms:
+        if args.json:
+            actions, objects, tokens = collect_terms(rep)
+            print(json.dumps(
+                {
+                    "source": rep.source,
+                    "actions": actions.most_common(),
+                    "objects": objects.most_common(),
+                    "synonym_clashes": [
+                        {"group": g, "variants": dict(v)}
+                        for g, v in find_synonym_clashes(tokens)
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ))
+        else:
+            print_terms(rep)
+        return 0
 
     if args.json:
         counts: dict[str, int] = {}
