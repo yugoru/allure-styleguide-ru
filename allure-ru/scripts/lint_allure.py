@@ -442,6 +442,18 @@ def check_common(rep: Report, test: str, zone: str, text: str) -> None:
 
 def _method_name_reason(title: str) -> str | None:
     if not CYRILLIC_RE.search(title):
+        # Различаем два разных случая без кириллицы. Идентификатор
+        # (snake_case, camelCase, нет пробелов) это протёкшее имя метода.
+        # Связный английский текст это англоязычный тест: тоже находка для
+        # русскоязычного отчёта, но диагноз и лечение другие.
+        looks_like_sentence = (
+            title.count(" ") >= 2
+            and not re.search(r"_|::|\btest\b", title, re.I)
+            and not re.search(r"\b[a-z]+[A-Z]", title)
+        )
+        if looks_like_sentence:
+            return ("заголовок на английском: перевести; легаси-каталог на "
+                    "английском исключи из прогона и зафиксируй в дневнике правок")
         return "в заголовке нет ни одной кириллической буквы"
     if re.search(r"\btest_[A-Za-z0-9_]+", title):
         return "идентификатор вида test_*"
@@ -791,7 +803,10 @@ def lint_results(path: Path, rep: Report) -> None:
 
     for file in files:
         try:
-            data = json.loads(file.read_text(encoding="utf-8"))
+            # utf-8-sig: на Windows файлы часто пересохраняются с BOM
+            # (PowerShell 5.1 пишет его даже в режиме utf8), а без BOM
+            # кодек читает как обычный utf-8.
+            data = json.loads(file.read_text(encoding="utf-8-sig"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             rep.errors.append(f"{file.name}: {exc}")
             continue
@@ -1020,7 +1035,7 @@ def lint_sources(path: Path, rep: Report) -> None:
 
     for file in files:
         try:
-            text = file.read_text(encoding="utf-8")
+            text = file.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError) as exc:
             rep.errors.append(f"{file}: {exc}")
             continue
