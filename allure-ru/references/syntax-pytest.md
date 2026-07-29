@@ -24,7 +24,7 @@ import allure
 | Тест-кейс | `@allure.testcase(url_or_key, name="...")` | `allure.dynamic.testcase(...)` |
 | Вложение | `allure.attach(body, name, attachment_type)` | то же |
 | Вложение из файла | `allure.attach.file(path, name, attachment_type)` | то же |
-| Параметр | `allure.dynamic.parameter(name, value)` | то же |
+| Параметр | `allure.dynamic.parameter(name, value, mode=...)` | то же |
 
 Уровни severity: `allure.severity_level.BLOCKER`, `CRITICAL`, `NORMAL`, `MINOR`,
 `TRIVIAL`.
@@ -86,7 +86,7 @@ def test_send_draft_without_workflow(api):
 
 HTML в описании не помощник: актуальная документация allure-pytest прямо говорит,
 что HTML-разметка вырезается по соображениям безопасности. Пиши plain text по
-шаблону из `описания.md`.
+шаблону из `descriptions.md`.
 
 ## Шаги
 
@@ -137,6 +137,17 @@ def send_document(doc_type, recipient):
 Доступны и позиционные `{0}`, `{1}`, и обращение к атрибутам `{user.login}`.
 Склеивать строку вручную не нужно: плейсхолдер даёт то же самое, но остаётся одной
 грепаемой строкой в коде.
+
+Секреты в плейсхолдеры не подставляются: название шага уезжает в отчёт как есть.
+Для значений, которые нужны в блоке параметров, но не должны светиться, есть
+маскирование:
+
+```python
+allure.dynamic.parameter("Пароль", password, mode=allure.parameter_mode.MASKED)
+```
+
+Режимы: `DEFAULT` показывает значение, `MASKED` показывает звёздочки, `HIDDEN`
+прячет параметр целиком. Пароли и токены это всегда `MASKED` или `HIDDEN`.
 
 ```python
 Плохо:  with allure.step("Отправить документ типа " + doc_type):
@@ -264,7 +275,7 @@ def test_send_template(api, template):
 
 `ids` становятся именем итерации в дереве, значит это заголовки. Короткие,
 человеческие, из глоссария, уникальные, без сырых значений. Полный канон в
-`заголовки.md`, здесь синтаксис.
+`titles.md`, здесь синтаксис.
 
 Список, позиционно соответствующий набору:
 
@@ -312,7 +323,7 @@ def test_inn_validation(api, inn):
 
 ## Пропуски: skip, skipif, xfail
 
-Причина попадает в отчёт как есть, поэтому пишется по канону из `пропуски.md`:
+Причина попадает в отчёт как есть, поэтому пишется по канону из `skips.md`:
 что именно не готово плюс тикет, а для условных пропусков явное условие.
 
 ```python
