@@ -1,4 +1,4 @@
-# allure-styleguide-ru
+# allure-styleguide-ru: стайлгайд и линтер Allure-отчётов
 
 Стайлгайд и скилл для чистого оформления русскоязычных Allure-отчётов.
 
@@ -8,6 +8,8 @@ pytest, JUnit 5, TestNG и allure-playwright, подключается к Claude
 Copilot и любому агенту, который читает `AGENTS.md`.
 
 Полная документация: **[allure-ru/README.md](allure-ru/README.md)**
+
+> **In English.** A style guide, a linter and an agent skill for Allure reports written in Russian. Works with pytest, JUnit 5, TestNG and allure-playwright, and with Claude Code, Cursor, Copilot and any agent that reads AGENTS.md.
 
 ## Зачем
 
@@ -113,3 +115,16 @@ MIT.
 
 В канале материалы для QA, анонсы выступлений, скидки на курсы, полезные
 ссылочки и умеренно смешные картиночки.
+
+## Другие инструменты для QA
+
+- [qa_kit](https://github.com/yugoru/qa_kit) - локальный тренажёр в Docker: REST, GraphQL, gRPC, SOAP, Kafka, PostgreSQL
+- [aiqa-triage](https://github.com/yugoru/aiqa-triage) - ИИ-триаж падений автотестов по JUnit XML и Allure
+- [qa-agent-harness](https://github.com/yugoru/qa-agent-harness) - готовая обвязка AI-агентов для репозитория автотестов
+- [qaguru-ai-autotests-template](https://github.com/yugoru/qaguru-ai-autotests-template) - шаблон автотестов UI + API для работы с AI-агентом
+- [qa-ai-lab](https://github.com/yugoru/qa-ai-lab) - локальная LLM и генераторы тест-кейсов
+- [QA_RAG_Studio](https://github.com/yugoru/QA_RAG_Studio) - учебный RAG: ассистент по вашим документам
+- [QA_Postman_Utils](https://github.com/yugoru/QA_Postman_Utils) - Postman-скрипты: ИНН, СНИЛС, карты, счета
+
+Автор: [Юлия Горшкова](https://github.com/yugoru), [GradeBuilder S.L.](https://gradebuilder.eu/en/).
+
